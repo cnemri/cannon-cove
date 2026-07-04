@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cannon Cove — Pirate Boat Battle</title>
+  <style>
+    :root {
+      --gold: #f4c95d;
+      --gold-dim: #b8863b;
+      --ink: #0b1a26;
+      --panel: rgba(10, 24, 36, 0.55);
+      --panel-edge: rgba(244, 201, 93, 0.35);
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #05101a; }
+    body { font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; color: #eaf4ff; user-select: none; }
+    #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--panel-edge);
+      border-radius: 14px;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      box-shadow: 0 8px 30px rgba(0,0,0,0.45), inset 0 0 0 1px rgba(255,255,255,0.04);
+    }
+
+    /* ---- top-left status ---- */
+    #status { position: fixed; top: 16px; left: 16px; padding: 14px 16px; width: 268px; }
+    #status .row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+    #status .row:last-child { margin-bottom: 0; }
+    .label { font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: var(--gold); width: 58px; }
+    .bar { flex: 1; height: 16px; border-radius: 8px; background: rgba(0,0,0,0.45); overflow: hidden; border: 1px solid rgba(255,255,255,0.12); position: relative; }
+    .bar > span { display: block; height: 100%; width: 100%; border-radius: 8px; transition: width 0.12s linear; }
+    #hp-fill { background: linear-gradient(90deg, #2ecc71, #7dff8a); }
+    #hp-fill.low { background: linear-gradient(90deg, #b02020, #ff6b6b); }
+    #reload-fill { background: linear-gradient(90deg, #c98a2b, #f4c95d); }
+    #reload-box.ready .bar { box-shadow: 0 0 12px rgba(244,201,93,0.8); }
+    #reload-box.ready .cannon-state::after { content: "READY"; color: #7dff8a; }
+    #reload-box:not(.ready) .cannon-state::after { content: "RELOAD"; color: var(--gold-dim); }
+    .cannon-state { font-size: 10px; letter-spacing: 1.5px; width: 52px; text-align: right; }
+    .value { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 40px; text-align: right; }
+    .unit { font-size: 10px; color: #9fb6c9; }
+
+    /* ---- top-right map ---- */
+    #map-panel { position: fixed; top: 16px; right: 16px; padding: 12px; text-align: center; }
+    #minimap { display: block; border-radius: 50%; }
+    #map-stats { display: flex; justify-content: space-around; margin-top: 10px; gap: 12px; }
+    #map-stats .stat { text-align: center; }
+    #map-stats .num { font-size: 20px; font-weight: 800; color: var(--gold); font-variant-numeric: tabular-nums; }
+    #map-stats .cap { font-size: 9px; letter-spacing: 1.5px; text-transform: uppercase; color: #9fb6c9; }
+
+    /* ---- notifications ---- */
+    #notifications { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none; }
+    .note { padding: 8px 18px; border-radius: 20px; font-size: 14px; font-weight: 600; letter-spacing: 0.4px; background: var(--panel); border: 1px solid var(--panel-edge); backdrop-filter: blur(6px); animation: pop 0.25s ease; }
+    .note-success { color: #7dff8a; border-color: rgba(125,255,138,0.4); }
+    .note-danger { color: #ff8a8a; border-color: rgba(255,138,138,0.5); }
+    .note-info { color: var(--gold); }
+    @keyframes pop { from { transform: translateY(-8px) scale(0.96); opacity: 0; } to { transform: none; opacity: 1; } }
+
+    /* ---- controls hint ---- */
+    #controls { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); padding: 10px 20px; display: flex; gap: 18px; font-size: 12px; color: #cfe0ee; }
+    #controls b { color: var(--gold); background: rgba(0,0,0,0.35); border: 1px solid var(--panel-edge); border-radius: 6px; padding: 2px 7px; font-size: 11px; }
+    #crosshair { position: fixed; top: 50%; left: 50%; width: 6px; height: 6px; transform: translate(-50%,-50%); border-radius: 50%; background: rgba(244,201,93,0.55); box-shadow: 0 0 8px rgba(244,201,93,0.6); pointer-events: none; }
+
+    /* ---- overlays ---- */
+    #end-overlay, #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(circle at center, rgba(4,14,24,0.6), rgba(2,8,14,0.92)); z-index: 20; }
+    #end-overlay { opacity: 0; pointer-events: none; transition: opacity 0.6s ease; }
+    #end-overlay.visible { opacity: 1; pointer-events: auto; }
+    #end-title { font-size: 76px; font-family: Georgia, "Times New Roman", serif; letter-spacing: 6px; text-shadow: 0 4px 20px rgba(0,0,0,0.7); }
+    #end-title.won { color: var(--gold); }
+    #end-title.lost { color: #ff5b5b; }
+    #end-sub { margin-top: 10px; font-size: 17px; color: #cfe0ee; }
+    #restart-btn { margin-top: 28px; padding: 12px 34px; font-size: 15px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--ink); background: linear-gradient(180deg, #f4c95d, #c98a2b); border: none; border-radius: 30px; cursor: pointer; box-shadow: 0 6px 20px rgba(244,201,93,0.35); }
+    #restart-btn:hover { filter: brightness(1.08); }
+    #loading { z-index: 30; transition: opacity 0.5s ease; }
+    #loading.hidden { opacity: 0; pointer-events: none; }
+    #loading .title { font-family: Georgia, serif; font-size: 54px; color: var(--gold); letter-spacing: 4px; }
+    #loading .spin { margin-top: 22px; width: 42px; height: 42px; border: 4px solid rgba(244,201,93,0.25); border-top-color: var(--gold); border-radius: 50%; animation: spin 0.9s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .hint { margin-top: 16px; color: #9fb6c9; font-size: 13px; }
+  </style>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+
+  <div id="status" class="panel">
+    <div class="row">
+      <span class="label">Hull</span>
+      <div class="bar"><span id="hp-fill"></span></div>
+      <span class="value"><span id="hp-text">100</span></span>
+    </div>
+    <div class="row" id="reload-box">
+      <span class="label">Cannons</span>
+      <div class="bar"><span id="reload-fill"></span></div>
+      <span class="cannon-state"></span>
+    </div>
+    <div class="row">
+      <span class="label">Speed</span>
+      <div class="bar" style="visibility:hidden"></div>
+      <span class="value"><span id="speed-text">0</span> <span class="unit">kn</span></span>
+    </div>
+  </div>
+
+  <div id="map-panel" class="panel">
+    <canvas id="minimap" width="210" height="210"></canvas>
+    <div id="map-stats">
+      <div class="stat"><div class="num" id="enemies-text">0</div><div class="cap">Ships Left</div></div>
+      <div class="stat"><div class="num" id="score-text">0</div><div class="cap">Plunder</div></div>
+    </div>
+  </div>
+
+  <div id="notifications"></div>
+  <div id="crosshair"></div>
+
+  <div id="controls" class="panel">
+    <span><b>W</b> Sail</span>
+    <span><b>A</b>/<b>D</b> Steer</span>
+    <span><b>S</b> Reverse</span>
+    <span><b>Shift</b> Anchor</span>
+    <span><b>Space</b> / <b>Click</b> Fire Broadside</span>
+  </div>
+
+  <div id="end-overlay">
+    <h1 id="end-title"></h1>
+    <p id="end-sub"></p>
+    <button id="restart-btn">Set Sail Again</button>
+  </div>
+
+  <div id="loading">
+    <div class="title">CANNON COVE</div>
+    <div class="hint">Charting the archipelago…</div>
+    <div class="spin"></div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

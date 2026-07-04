@@ -1,0 +1,16 @@
+# macOS
+.DS_Store
+**/.DS_Store
+
+# Third-party upstream library (cloned separately from github.com/xt4d/GameBlocks).
+# The game vendors only the modules it needs into game/src/modules/, so this
+# full clone is not part of this repo and is not deployed.
+GameBlocks/
+
+# Vercel
+.vercel
+
+# Logs / editor cruft
+*.log
+.idea/
+.vscode/
